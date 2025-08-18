@@ -1,75 +1,101 @@
 extern crate sdl2;
 
-use std::process;
-use sdl2::rect::{Rect};
-use sdl2::event::{Event};
+use sdl2::event::Event;
+use sdl2::image::{InitFlag, LoadTexture};
 use sdl2::keyboard::Keycode;
+use sdl2::rect::Rect;
+use std::process;
 
 #[cfg(target_os = "emscripten")]
 pub mod emscripten;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ctx = sdl2::init().unwrap();
     let video_ctx = ctx.video().unwrap();
 
-    let window  = match video_ctx
+    let window = match video_ctx
         .window("rust_to_js", 640, 480)
         .position_centered()
         .opengl()
-        .build() {
-            Ok(window) => window,
-            Err(err)   => panic!("failed to create window: {}", err)
-        };
+        .build()
+    {
+        Ok(window) => window,
+        Err(err) => panic!("failed to create window: {}", err),
+    };
 
-    let mut renderer = match window
-        .into_canvas()
-        .build() {
-            Ok(renderer) => renderer,
-            Err(err) => panic!("failed to create renderer: {}", err)
-        };
+    let mut renderer = match window.into_canvas().build() {
+        Ok(renderer) => renderer,
+        Err(err) => panic!("failed to create renderer: {}", err),
+    };
 
-    let mut rect = Rect::new(10, 10, 10, 10);
+    let _image_context = sdl2::image::init(InitFlag::PNG)?;
+    let texture_creator = renderer.texture_creator();
 
-    let black = sdl2::pixels::Color::RGB(0, 0, 0);
-    let white = sdl2::pixels::Color::RGB(255, 255, 255);
+    let path = format!(
+        "{}/assets/images/simpletank.png",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let texture = texture_creator.load_texture(path)?;
+    let mut rect = Rect::new(10, 10, 50, 50);
+
+    let green = sdl2::pixels::Color::RGB(30, 150, 20);
 
     let mut events = ctx.event_pump().unwrap();
 
     let mut main_loop = || {
         for event in events.poll_iter() {
             match event {
-                Event::Quit {..} | Event::KeyDown {keycode: Some(Keycode::Escape), ..} => {
+                Event::Quit { .. }
+                | Event::KeyDown {
+                    keycode: Some(Keycode::Escape),
+                    ..
+                } => {
                     process::exit(1);
-                },
-                Event::KeyDown { keycode: Some(Keycode::Left), ..} => {
+                }
+                Event::KeyDown {
+                    keycode: Some(Keycode::Left),
+                    ..
+                } => {
                     rect.x -= 10;
-                },
-                Event::KeyDown { keycode: Some(Keycode::Right), ..} => {
+                }
+                Event::KeyDown {
+                    keycode: Some(Keycode::Right),
+                    ..
+                } => {
                     rect.x += 10;
-                },
-                Event::KeyDown { keycode: Some(Keycode::Up), ..} => {
+                }
+                Event::KeyDown {
+                    keycode: Some(Keycode::Up),
+                    ..
+                } => {
                     rect.y -= 10;
-                },
-                Event::KeyDown { keycode: Some(Keycode::Down), ..} => {
+                }
+                Event::KeyDown {
+                    keycode: Some(Keycode::Down),
+                    ..
+                } => {
                     rect.y += 10;
-                },
+                }
                 _ => {}
             }
         }
 
-        let _ = renderer.set_draw_color(black);
-        let _ = renderer.clear();
-        let _ = renderer.set_draw_color(white);
-        let _ = renderer.fill_rect(rect);
-        let _ = renderer.present();
+        renderer.set_draw_color(green);
+        renderer.clear();
+        if let Err(e) = renderer.copy(&texture, None, Some(rect)) {
+            eprint!("SDL2 error: {}", e);
+        };
+        renderer.present();
     };
 
     #[cfg(target_os = "emscripten")]
-    use emscripten::{emscripten};
+    use emscripten::emscripten;
 
     #[cfg(target_os = "emscripten")]
     emscripten::set_main_loop_callback(main_loop);
 
     #[cfg(not(target_os = "emscripten"))]
-    loop { main_loop(); }
+    loop {
+        main_loop();
+    }
 }
